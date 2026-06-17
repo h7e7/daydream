@@ -1,0 +1,911 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>art & technology — Hyeseung Kang</title>
+<style>
+  :root{ --ink:#f4f1ff; --muted:#b9b4d6; }
+  *{ box-sizing:border-box; }
+  html,body{ margin:0; height:100%; overflow:hidden; background:#000; color:var(--ink);
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Inter,"Apple SD Gothic Neo",system-ui,sans-serif; }
+  canvas{ display:block; }
+  #scene3d{ position:fixed; inset:0; z-index:1; }
+
+  /* full-screen colour wash (red/white flashes) */
+  #wash{ position:fixed; inset:0; z-index:2; pointer-events:none; opacity:0; background:#ff0000; mix-blend-mode:screen; }
+  #oceanTint{ position:fixed; inset:0; z-index:2; pointer-events:none; opacity:0; transition:opacity .3s linear;
+    background:linear-gradient(180deg, rgba(30,120,180,0.25), rgba(2,18,46,0.75)); }
+  #vignette{ position:fixed; inset:0; z-index:3; pointer-events:none; box-shadow:inset 0 0 320px 90px rgba(0,0,0,.55); }
+  #grain{ position:fixed; inset:0; z-index:3; pointer-events:none; opacity:.05; mix-blend-mode:overlay;
+    background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='120' height='120'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>"); }
+
+  /* ocean cinematic full-screen creature layer */
+  #oceanCine{ position:fixed; inset:0; z-index:4; opacity:0; pointer-events:none;
+    background:radial-gradient(130% 100% at 50% 18%, #0b3a5e 0%, #062138 45%, #02101e 100%);
+    box-shadow:inset 0 0 260px 70px rgba(0,0,0,.6); }
+  #oceanCine img{ position:absolute; left:50%; top:50%; max-width:80%; max-height:86%;
+    transform:translate(-50%,-50%); object-fit:contain; opacity:0;
+    filter:saturate(1.06) contrast(1.04) drop-shadow(0 0 40px rgba(60,140,210,.35)); will-change:opacity,transform; }
+
+  /* caption */
+  #caption{ position:fixed; left:34px; bottom:34px; z-index:5; pointer-events:none; max-width:60vw;
+    text-shadow:0 2px 16px rgba(0,0,0,.8); transition:opacity .6s ease; }
+  #caption .idx{ font-size:12px; letter-spacing:.4em; color:var(--muted); }
+  #caption .ttl{ font-size:23px; font-weight:700; letter-spacing:.02em; margin-top:4px; }
+  #caption .sub{ font-size:13px; color:var(--muted); margin-top:3px; letter-spacing:.02em; }
+
+  /* progress rail */
+  #rail{ position:fixed; right:26px; top:50%; transform:translateY(-50%); z-index:5;
+    display:flex; flex-direction:column; gap:11px; pointer-events:none; }
+  #rail .seg{ width:7px; height:7px; border-radius:50%; background:rgba(255,255,255,.22); transition:.35s; }
+  #rail .seg.on{ background:#fff; box-shadow:0 0 10px #fff; transform:scale(1.5); }
+  #rail .seg.done{ background:rgba(255,255,255,.5); }
+
+  /* top bar */
+  #topbar{ position:fixed; top:20px; left:0; right:0; z-index:5; display:flex; justify-content:space-between;
+    padding:0 28px; pointer-events:none; }
+  #topbar .name{ font-size:12px; letter-spacing:.22em; text-transform:uppercase; color:var(--muted); }
+  .btn{ pointer-events:auto; cursor:pointer; border:1px solid rgba(255,255,255,.18); background:rgba(0,0,0,.4);
+    color:var(--ink); padding:7px 13px; border-radius:999px; font-size:12px; letter-spacing:.04em;
+    backdrop-filter:blur(10px); transition:.2s; }
+  .btn:hover{ border-color:rgba(255,255,255,.4); }
+  #btnSound.muted{ opacity:.5; }
+
+  /* intro — black screen, small grey credits below centre */
+  #intro{ position:fixed; inset:0; z-index:20; display:flex; flex-direction:column; align-items:center; justify-content:center;
+    background:#000; text-align:center; transition:opacity 1.1s ease; padding:24px; }
+  #intro.gone{ opacity:0; pointer-events:none; }
+  #intro .credits{ position:absolute; top:62%; left:0; right:0; color:#8a8a8a; font-size:12px;
+    letter-spacing:.14em; line-height:2.0; }
+  #intro .scrolldot{ position:absolute; top:78%; left:50%; transform:translateX(-50%);
+    width:22px; height:34px; border:1.5px solid rgba(255,255,255,.22); border-radius:14px; }
+  #intro .scrolldot::after{ content:''; position:absolute; left:50%; top:7px; width:3px; height:6px; margin-left:-1.5px;
+    background:rgba(255,255,255,.5); border-radius:2px; animation:wheel 1.6s ease-in-out infinite; }
+  @keyframes wheel{ 0%{opacity:0; transform:translateY(0)} 30%{opacity:1} 100%{opacity:0; transform:translateY(13px)} }
+
+  /* dream ending */
+  #endCanvas{ position:fixed; inset:0; z-index:7; pointer-events:none; opacity:0; transition:opacity .6s ease; }
+  #endText{ position:fixed; inset:0; z-index:8; display:flex; flex-direction:column; align-items:center; justify-content:center;
+    text-align:center; opacity:0; pointer-events:none; transition:opacity 1.6s ease; padding:24px; }
+  #endText .hanzi{ font-size:min(15vw,120px); font-weight:600; letter-spacing:.12em; color:#4a2f0c;
+    text-shadow:0 2px 24px rgba(255,240,200,.5);
+    font-family:"PingFang SC","PingFang TC","Hiragino Sans GB",-apple-system,"Apple SD Gothic Neo",sans-serif; }
+  #endText .en{ font-size:13px; color:#6a4a18; margin-top:22px; max-width:520px; line-height:1.7; letter-spacing:.02em; }
+
+  #loader{ position:fixed; inset:0; z-index:30; display:flex; align-items:center; justify-content:center; background:#000;
+    color:var(--muted); letter-spacing:.2em; text-transform:uppercase; font-size:12px; }
+  #loader.gone{ display:none; }
+  kbd{ font-size:11px; background:rgba(255,255,255,.12); border:1px solid rgba(255,255,255,.2); border-radius:5px; padding:1px 6px; }
+</style>
+</head>
+<body>
+  <div id="loader">entering the mind…</div>
+  <canvas id="scene3d"></canvas>
+  <div id="wash"></div>
+  <div id="oceanTint"></div>
+  <div id="oceanCine"></div>
+  <div id="vignette"></div>
+  <div id="grain"></div>
+
+  <div id="topbar">
+    <span class="name">Hyeseung Kang · Art &amp; Technology</span>
+    <button class="btn" id="btnSound">♪ sound on</button>
+  </div>
+
+  <div id="caption">
+    <div class="idx" id="capIdx">00</div>
+    <div class="ttl" id="capTtl">—</div>
+    <div class="sub" id="capSub"></div>
+  </div>
+
+  <div id="rail"></div>
+
+  <!-- dream ending: gallery → moonlit night → 一場春夢 -->
+  <canvas id="endCanvas"></canvas>
+  <div id="endText">
+    <div class="hanzi">一場春夢</div>
+    <div class="en">a single spring dream — every work, and all the hours spent dreaming them, gone in one short nap of spring.</div>
+  </div>
+
+  <div id="intro">
+    <div class="credits">
+      <div>art &amp; technology</div>
+      <div>20250311</div>
+      <div>Hyeseung Kang</div>
+    </div>
+    <div class="scrolldot"></div>
+  </div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+/* =====================================================================
+   THE FLOW OF MY THOUGHTS
+   A scroll-driven, first-person flythrough of nine works.
+   The camera is pulled continuously forward (-Z) through nine depth
+   "segments", each a scene. Fog hides far scenes; backgrounds, particles,
+   and synthesized sound cross-blend as you fall inward.
+   ===================================================================== */
+
+const $=s=>document.querySelector(s);
+const clamp=(v,a,b)=>Math.min(b,Math.max(a,v));
+const lerp=(a,b,t)=>a+(b-a)*t;
+const smooth=(e0,e1,x)=>{const t=clamp((x-e0)/(e1-e0),0,1);return t*t*(3-2*t);};
+const TAU=Math.PI*2;
+const rand=(a,b)=>a+Math.random()*(b-a);
+
+/* ---- OPTIONAL: drop your real creature photos here as data URIs / paths.
+   They are on black, so they composite beautifully in the deep-sea scene.
+   Leave empty to use the built-in procedural creatures. ---- */
+const CREATURE_IMAGES = [];
+
+/* ---- scene plan ---- */
+const NS  = 7;                   // number of scenes (ends at Islamic → gold)
+// per-scene scroll length (heavier = more scrolling). Light & Ocean are long.
+const WEIGHTS=[1.4, 3.6, 3.8, 1.9, 2.0, 1.8, 2.2];
+const BASE=300;
+const LEN=WEIGHTS.map(w=>w*BASE);
+const BOUND=[0]; LEN.forEach(l=>BOUND.push(BOUND[BOUND.length-1]+l));
+const TOTAL=BOUND[NS];
+function bandN(i){ return -BOUND[i]; }       // near edge (camera enters here)
+function bandF(i){ return -BOUND[i+1]; }     // far edge
+const GROUPS=[];                              // one parent group per scene (for isolation)
+const SCENES = [
+  {idx:'01', ttl:'WAR',          sub:'a painting tool of conflict — the scale of wars on a map', a:0x050507, b:0x7a0000},
+  {idx:'02', ttl:'LIGHT',        sub:'the three primaries of light — red, green, blue become white', a:0x7a0000, b:0xffffff},
+  {idx:'03', ttl:'OCEAN',        sub:'aqua — descending through living water', a:0x8fc0dd, b:0x02101e},
+  {idx:'04', ttl:'FREQUENCY',    sub:'waves — voices turned to Hz, drifting like stars', a:0x010108, b:0x05040f},
+  {idx:'05', ttl:'GEOMETRY',     sub:'shapes blooming from light & colour — a camera tool', a:0x05060f, b:0x0a0c18},
+  {idx:'06', ttl:'TYPOGRAPHY',   sub:'letterforms, page over page', a:0xf2efe9, b:0x111014},
+  {idx:'07', ttl:'ISLAMIC',      sub:'entering the mosque, toward the light', a:0x141d20, b:0xd9b56a},
+];
+
+/* =====================================================================
+   RENDERER / CAMERA / SCROLL
+   ===================================================================== */
+let renderer, scene, camera, fog, endCtx, cineImgs=[];
+let progress=0, target=0, scrollVel=0;
+let mx=0,my=0;                  // mouse parallax
+const clock=new THREE.Clock();
+
+function init(){
+  renderer=new THREE.WebGLRenderer({canvas:$('#scene3d'),antialias:true});
+  renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+  renderer.setSize(innerWidth,innerHeight);
+
+  scene=new THREE.Scene();
+  fog=new THREE.Fog(0x000000, 18, 230);   // tighter → neighbouring scenes stay hidden
+  scene.fog=fog;
+  scene.background=new THREE.Color(0x000000);
+
+  camera=new THREE.PerspectiveCamera(70, innerWidth/innerHeight, 1, 2000);
+
+  for(let k=0;k<NS;k++){ const g=new THREE.Group(); scene.add(g); GROUPS.push(g); }
+  buildAll();
+  buildRail();
+
+  endCtx=$('#endCanvas').getContext('2d'); sizeEnd();
+  addEventListener('resize',onResize);
+  bindScroll();
+}
+function sizeEnd(){ const c=$('#endCanvas'); c.width=innerWidth; c.height=innerHeight; }
+function buildCine(){
+  const wrap=$('#oceanCine'); const imgs=(typeof CREATURE_IMAGES!=='undefined')?CREATURE_IMAGES:[];
+  imgs.forEach(c=>{ const im=new Image(); im.src=c.uri; im.style.opacity='0';
+    im.style.transform='translate(-50%,-50%) scale(1.04)'; wrap.appendChild(im); cineImgs.push(im); });
+}
+
+function onResize(){
+  camera.aspect=innerWidth/innerHeight; camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth,innerHeight); sizeEnd();
+}
+
+function bindScroll(){
+  const add=d=>{ target=clamp(target + d, 0, 1); firstGesture(); };
+  addEventListener('wheel',e=>{ e.preventDefault(); add(e.deltaY*0.00009); }, {passive:false});
+  let ty=0;
+  addEventListener('touchstart',e=>{ ty=e.touches[0].clientY; firstGesture(); },{passive:true});
+  addEventListener('touchmove',e=>{ const y=e.touches[0].clientY; add((ty-y)*0.00055); ty=y; },{passive:true});
+  addEventListener('keydown',e=>{
+    if(e.key==='ArrowDown'||e.key===' '){ e.preventDefault(); add(0.016); }
+    if(e.key==='ArrowUp'){ e.preventDefault(); add(-0.016); }
+    if(e.key==='m'||e.key==='M'){ toggleMute(); }
+  });
+  $('#btnSound').addEventListener('click',()=>{ firstGesture(); toggleMute(); });
+}
+
+/* =====================================================================
+   SHARED VISUAL HELPERS
+   ===================================================================== */
+function dotTexture(){
+  const c=document.createElement('canvas'); c.width=c.height=64; const g=c.getContext('2d');
+  const grd=g.createRadialGradient(32,32,0,32,32,32);
+  grd.addColorStop(0,'rgba(255,255,255,1)'); grd.addColorStop(.4,'rgba(255,255,255,.7)');
+  grd.addColorStop(1,'rgba(255,255,255,0)');
+  g.fillStyle=grd; g.fillRect(0,0,64,64);
+  const t=new THREE.CanvasTexture(c); return t;
+}
+let DOT;
+
+function pointMaterial(blend){
+  return new THREE.ShaderMaterial({
+    transparent:true, depthWrite:false, blending:blend||THREE.NormalBlending,
+    uniforms:{ uTime:{value:0}, uOpacity:{value:1}, uPulse:{value:0}, uTex:{value:DOT} },
+    vertexShader:`
+      attribute vec3 aColor; attribute float aSize; attribute float aSeed;
+      varying vec3 vC; uniform float uTime,uPulse;
+      void main(){ vC=aColor; vec4 mv=modelViewMatrix*vec4(position,1.0);
+        float p=1.0+uPulse*0.9*sin(uTime*3.0+aSeed*6.2831);
+        gl_PointSize=aSize*p*(320.0/ max(-mv.z,1.0));
+        gl_Position=projectionMatrix*mv; }`,
+    fragmentShader:`
+      varying vec3 vC; uniform sampler2D uTex; uniform float uOpacity;
+      void main(){ vec4 t=texture2D(uTex,gl_PointCoord); gl_FragColor=vec4(vC,t.a*uOpacity); }`
+  });
+}
+
+// scatter n points inside scene band i, coloured by colorFn(seedObj)->[r,g,b]
+function makePoints(i, n, colorFn, sizeR, spreadXY, blend){
+  const zN=bandN(i), zF=bandF(i);
+  const pos=new Float32Array(n*3), col=new Float32Array(n*3), sz=new Float32Array(n), sd=new Float32Array(n);
+  for(let k=0;k<n;k++){
+    pos[k*3]  =rand(-spreadXY,spreadXY);
+    pos[k*3+1]=rand(-spreadXY,spreadXY);
+    pos[k*3+2]=rand(zN+20, zF-20);
+    const c=colorFn(k/n); col[k*3]=c[0]; col[k*3+1]=c[1]; col[k*3+2]=c[2];
+    sz[k]=rand(sizeR[0],sizeR[1]); sd[k]=Math.random()*100;
+  }
+  const g=new THREE.BufferGeometry();
+  g.setAttribute('position',new THREE.BufferAttribute(pos,3));
+  g.setAttribute('aColor',new THREE.BufferAttribute(col,3));
+  g.setAttribute('aSize',new THREE.BufferAttribute(sz,1));
+  g.setAttribute('aSeed',new THREE.BufferAttribute(sd,1));
+  const m=pointMaterial(blend);
+  const p=new THREE.Points(g,m); GROUPS[i].add(p); return p;
+}
+
+// text sprite (canvas) — used for neon letters & typography
+function textSprite(txt, color, fontPx, glow){
+  const c=document.createElement('canvas'); const pad=fontPx*0.6;
+  const g=c.getContext('2d'); g.font=`800 ${fontPx}px Inter, sans-serif`;
+  const w=Math.ceil(g.measureText(txt).width)+pad*2, h=fontPx+pad*2;
+  c.width=w; c.height=h; const g2=c.getContext('2d');
+  g2.font=`800 ${fontPx}px Inter, sans-serif`; g2.textAlign='center'; g2.textBaseline='middle';
+  if(glow){ g2.shadowColor=color; g2.shadowBlur=fontPx*0.6; }
+  g2.fillStyle=color; g2.fillText(txt, w/2, h/2);
+  const t=new THREE.CanvasTexture(c);
+  const mat=new THREE.SpriteMaterial({map:t, transparent:true, blending: glow?THREE.AdditiveBlending:THREE.NormalBlending, depthWrite:false});
+  const s=new THREE.Sprite(mat); s.scale.set(w/h*fontPx*0.18, fontPx*0.18, 1);
+  return s;
+}
+
+// generic textured "gate" planes the camera flies through
+function gates(i, count, makeTex, opts={}){
+  const zN=bandN(i), zF=bandF(i); const grp=new THREE.Group();
+  for(let k=0;k<count;k++){
+    const tex=makeTex(k);
+    const m=new THREE.MeshBasicMaterial({map:tex, transparent:true, side:THREE.DoubleSide,
+      depthWrite:false, blending:opts.blend||THREE.NormalBlending, opacity:opts.opacity!=null?opts.opacity:1});
+    const size=opts.size||rand(180,300);
+    const pl=new THREE.Mesh(new THREE.PlaneGeometry(size,size), m);
+    pl.position.set(rand(-opts.jitterXY||-30, opts.jitterXY||30), rand(-(opts.jitterXY||30),(opts.jitterXY||30)), lerp(zN-10, zF+10, (k+0.5)/count));
+    pl.rotation.z=rand(0,TAU)*(opts.spin?1:0.04);
+    pl.userData={spin:rand(-0.2,0.2)};
+    grp.add(pl);
+  }
+  GROUPS[i].add(grp); return grp;
+}
+
+/* =====================================================================
+   CANVAS TEXTURE GENERATORS  (patterns for islamic / hwatu / renaissance / type)
+   ===================================================================== */
+function canvasTex(draw, size=512, transparent=true){
+  const c=document.createElement('canvas'); c.width=c.height=size; const g=c.getContext('2d');
+  if(!transparent){ g.fillStyle='#000'; g.fillRect(0,0,size,size); }
+  draw(g,size); const t=new THREE.CanvasTexture(c); return t;
+}
+function islamicTex(){
+  return canvasTex((g,s)=>{
+    g.translate(s/2,s/2); g.strokeStyle='rgba(228,196,120,0.95)'; g.lineWidth=3; g.fillStyle='rgba(228,196,120,0.10)';
+    const pts=8, R=s*0.42;
+    for(let ring=0; ring<3; ring++){
+      const r=R*(1-ring*0.3);
+      g.beginPath();
+      for(let p=0;p<pts*2;p++){ const ang=p/(pts*2)*TAU; const rr=p%2? r:r*0.55;
+        const x=Math.cos(ang)*rr, y=Math.sin(ang)*rr; p?g.lineTo(x,y):g.moveTo(x,y); }
+      g.closePath(); g.stroke(); if(ring===1) g.fill();
+    }
+    for(let p=0;p<pts;p++){ const a=p/pts*TAU; g.beginPath(); g.moveTo(0,0);
+      g.lineTo(Math.cos(a)*R, Math.sin(a)*R); g.stroke(); }
+  });
+}
+function hwatuTex(k){
+  const palette=[['#c9182b','#0a0a0a','#f2c14e'],['#0a0a0a','#c9182b','#e8e2d0']][k%2];
+  return canvasTex((g,s)=>{
+    g.fillStyle=palette[0]; roundRect(g, s*0.18, s*0.06, s*0.64, s*0.88, 22); g.fill();
+    g.fillStyle=palette[2];
+    // moon or flower
+    if(k%3===0){ g.beginPath(); g.arc(s/2,s*0.36,s*0.16,0,TAU); g.fill(); }
+    else { for(let p=0;p<6;p++){ const a=p/6*TAU; g.beginPath();
+      g.ellipse(s/2+Math.cos(a)*s*0.13, s*0.4+Math.sin(a)*s*0.13, s*0.08, s*0.05, a,0,TAU); g.fill(); }
+      g.fillStyle=palette[1]; g.beginPath(); g.arc(s/2,s*0.4,s*0.05,0,TAU); g.fill(); }
+    // ribbon
+    g.fillStyle=palette[1]; g.fillRect(s*0.26, s*0.66, s*0.48, s*0.1);
+  });
+}
+function renaissanceTex(){
+  return canvasTex((g,s)=>{
+    const grd=g.createRadialGradient(s/2,s*0.35,0,s/2,s*0.5,s*0.7);
+    grd.addColorStop(0,'rgba(255,236,190,0.95)'); grd.addColorStop(0.5,'rgba(214,170,96,0.5)'); grd.addColorStop(1,'rgba(60,40,18,0)');
+    g.fillStyle=grd; g.fillRect(0,0,s,s);
+    // arch silhouette
+    g.fillStyle='rgba(40,28,12,0.55)';
+    g.beginPath(); g.moveTo(s*0.2,s); g.lineTo(s*0.2,s*0.5);
+    g.arc(s/2,s*0.5,s*0.3,Math.PI,0); g.lineTo(s*0.8,s); g.closePath(); g.fill();
+  });
+}
+function typeTex(k){
+  const words=['RUN','PACE','BREATHE','STRIDE','FORM','TYPE','BOLD','空間'];
+  const w=words[k%words.length];
+  return canvasTex((g,s)=>{
+    g.fillStyle='rgba(244,240,255,0.96)'; g.font=`900 ${s*0.34}px Inter, sans-serif`;
+    g.textAlign='center'; g.textBaseline='middle'; g.fillText(w, s/2, s/2);
+  });
+}
+function roundRect(g,x,y,w,h,r){ g.beginPath(); g.moveTo(x+r,y); g.arcTo(x+w,y,x+w,y+h,r);
+  g.arcTo(x+w,y+h,x,y+h,r); g.arcTo(x,y+h,x,y,r); g.arcTo(x,y,x+w,y,r); g.closePath(); }
+
+/* ---- GEOMETRY (scene 5): the camera-shape tool aesthetic ----
+   earthy palette from your sketch + jewel accents from the mp4 mosaics ---- */
+const GEO_PALETTE=['#b5654a','#d9c7a3','#6e6f74','#3a3d44','#c98b6b','#7e9bb5',
+                   '#d23b3b','#e0a93b','#3bb0c9','#4a72c9','#6fae5a','#f0ece0','#201d1a'];
+const GEO_TYPES=['circle','square','plus','ring','concentric','dotsq','half'];
+function pick(a){ return a[Math.floor(Math.random()*a.length)]; }
+function drawPrim(g, t, cx, cy, r, c1, c2){
+  g.fillStyle=c1; g.strokeStyle=c1;
+  if(t==='circle'){ g.beginPath(); g.arc(cx,cy,r,0,TAU); g.fill(); }
+  else if(t==='square'){ g.fillRect(cx-r,cy-r,r*2,r*2); }
+  else if(t==='plus'){ const w=r*0.5; g.fillRect(cx-w/2,cy-r,w,r*2); g.fillRect(cx-r,cy-w/2,r*2,w); }
+  else if(t==='ring'){ g.lineWidth=r*0.32; g.beginPath(); g.arc(cx,cy,r*0.85,0,TAU); g.stroke(); }
+  else if(t==='concentric'){ g.fillRect(cx-r,cy-r,r*2,r*2); g.fillStyle=c2; g.fillRect(cx-r*0.45,cy-r*0.45,r*0.9,r*0.9); }
+  else if(t==='dotsq'){ g.lineWidth=r*0.22; g.strokeRect(cx-r,cy-r,r*2,r*2); g.fillStyle=c2;
+    [[-0.4,-0.4],[0.4,-0.4],[-0.4,0.4],[0.4,0.4]].forEach(p=>{ g.beginPath(); g.arc(cx+p[0]*r,cy+p[1]*r,r*0.13,0,TAU); g.fill(); }); }
+  else { g.beginPath(); g.arc(cx,cy,r,Math.PI,TAU); g.fill(); } // half
+}
+function shapeTex(type){
+  return canvasTex((g,s)=>{ g.globalAlpha=0.94; drawPrim(g,type,s/2,s/2,s*0.4, pick(GEO_PALETTE), pick(GEO_PALETTE)); }, 128, true);
+}
+function mosaicTex(){
+  return canvasTex((g,s)=>{
+    g.fillStyle='#050406'; g.fillRect(0,0,s,s);
+    const cells=26, cw=s/cells;
+    for(let y=0;y<cells;y++) for(let x=0;x<cells;x++){
+      if(Math.random()<0.28) continue;
+      g.globalAlpha=rand(0.5,1);
+      drawPrim(g, pick(GEO_TYPES), x*cw+cw/2, y*cw+cw/2, cw*0.42, pick(GEO_PALETTE), pick(GEO_PALETTE));
+    }
+  }, 1024, false);
+}
+
+/* =====================================================================
+   SCENE BUILDERS
+   ===================================================================== */
+const S = {};   // holds built objects per scene for per-frame updates
+
+function buildAll(){
+  DOT=dotTexture();
+  buildWar();        // 0
+  buildLight();      // 1
+  buildOcean();      // 2
+  buildFrequency();  // 3
+  buildGeometry();   // 4
+  buildTypography(); // 5
+  buildIslamic();    // 6  (final scene → gold ending)
+}
+
+/* ---- 0. WAR : black → spinning → red blood splatter → full red ---- */
+function buildWar(){
+  S.warDots=makePoints(0, 900, ()=>{ const r=rand(0.5,1); return [r, rand(0,0.06), rand(0,0.04)]; },
+    [6,34], 120, THREE.NormalBlending);
+  S.warDots.material.uniforms.uPulse.value=1.0;
+}
+
+/* ---- 1. LIGHT : the three primaries of light (R/G/B ONLY) expressed as
+   point → line → plane, additively mixing to white. Long, slow scene. ---- */
+function buildLight(){
+  const i=1, zN=bandN(i), zF=bandF(i), L=BOUND[i+1]-BOUND[i];
+  const grp=new THREE.Group();
+  const RGB=[0xff0000,0x00ff00,0x0000ff];
+  const z1=zN-L*0.34, z2=zN-L*0.68;
+  S.lightPts=[]; S.lightLines=[]; S.lightPlanes=[];
+  // POINT — scattered pure R/G/B dots
+  for(let k=0;k<380;k++){
+    const sp=new THREE.Sprite(new THREE.SpriteMaterial({map:DOT,color:RGB[k%3],transparent:true,blending:THREE.AdditiveBlending,depthWrite:false,opacity:0.9}));
+    const s=rand(3,9); sp.scale.set(s,s,1);
+    sp.position.set(rand(-90,90),rand(-90,90),rand(zN,z1));
+    sp.userData={bob:rand(0,TAU)}; grp.add(sp); S.lightPts.push(sp);
+  }
+  // LINE — thin vertical R/G/B bars; where they overlap → white columns (mp4 form)
+  for(let k=0;k<100;k++){
+    const m=new THREE.MeshBasicMaterial({color:RGB[k%3],transparent:true,blending:THREE.AdditiveBlending,depthWrite:false,opacity:0.8,side:THREE.DoubleSide});
+    const bar=new THREE.Mesh(new THREE.PlaneGeometry(rand(3,8), rand(120,300)), m);
+    bar.position.set(rand(-115,115),rand(-30,30),rand(z1,z2));
+    bar.userData={x0:bar.position.x,amp:rand(2,10),seed:rand(0,TAU)}; grp.add(bar); S.lightLines.push(bar);
+  }
+  // PLANE — big overlapping R/G/B fields → white bloom (the climax → ocean white)
+  for(let k=0;k<32;k++){
+    const m=new THREE.MeshBasicMaterial({color:RGB[k%3],transparent:true,blending:THREE.AdditiveBlending,depthWrite:false,opacity:0.5,side:THREE.DoubleSide});
+    const pl=new THREE.Mesh(new THREE.PlaneGeometry(rand(120,260),rand(220,420)), m);
+    pl.position.set(rand(-60,60),rand(-30,30),rand(z2,zF+20));
+    grp.add(pl); S.lightPlanes.push(pl);
+  }
+  // central white bloom near the end
+  S.lightBloom=new THREE.Sprite(new THREE.SpriteMaterial({map:DOT,color:0xffffff,transparent:true,blending:THREE.AdditiveBlending,depthWrite:false,opacity:0}));
+  S.lightBloom.scale.set(360,360,1); S.lightBloom.position.set(0,0,zF+30); grp.add(S.lightBloom);
+  GROUPS[i].add(grp);
+}
+
+/* ---- 2. OCEAN : descend underwater — surface canopy + caustics, god-rays,
+   marine snow, and the real sea-creature photos wandering in the deep ---- */
+function causticTex(){
+  return canvasTex((g,s)=>{ g.clearRect(0,0,s,s);
+    for(let i=0;i<70;i++){ const x=rand(0,s),y=rand(0,s),r=rand(18,80);
+      const grd=g.createRadialGradient(x,y,0,x,y,r);
+      grd.addColorStop(0,'rgba(205,238,255,0.55)'); grd.addColorStop(1,'rgba(205,238,255,0)');
+      g.fillStyle=grd; g.beginPath(); g.arc(x,y,r,0,TAU); g.fill(); }
+  },512,true);
+}
+// the user's actual 3rd work: orange organic blobs + grey/orange wavy lines (their 'sea' palette)
+function aquaPatternTex(){
+  return canvasTex((g,s)=>{ g.clearRect(0,0,s,s);
+    const orange='#e8631a';
+    g.lineCap='round';
+    // meandering thin orange lines
+    g.strokeStyle=orange; g.lineWidth=s*0.013;
+    for(let i=0;i<7;i++){ g.globalAlpha=rand(0.6,0.95); g.beginPath(); let y=rand(0,s); g.moveTo(0,y);
+      for(let x=0;x<=s;x+=s/10){ const ny=clamp(y+rand(-s*0.13,s*0.13),0,s); g.quadraticCurveTo(x, y, x+s/20, ny); y=ny; } g.stroke(); }
+    // clover/cross blobs (four overlapping discs)
+    for(let i=0;i<16;i++){ const cx=rand(0,s), cy=rand(0,s), r=rand(s*0.035,s*0.085);
+      g.fillStyle=orange; g.globalAlpha=rand(0.65,1);
+      [[0,-1],[0,1],[-1,0],[1,0],[0,0]].forEach(d=>{ g.beginPath(); g.arc(cx+d[0]*r, cy+d[1]*r, r,0,TAU); g.fill(); }); }
+    // small rings
+    g.lineWidth=s*0.012;
+    for(let i=0;i<12;i++){ g.globalAlpha=rand(0.5,0.9); g.beginPath(); g.arc(rand(0,s),rand(0,s),rand(s*0.02,s*0.05),0,TAU); g.stroke(); }
+  },512,true);
+}
+function buildOcean(){
+  const i=2, zN=bandN(i), zF=bandF(i); const grp=new THREE.Group();
+
+  // deep-blue volumetric haze
+  for(let k=0;k<9;k++){
+    const sp=new THREE.Sprite(new THREE.SpriteMaterial({map:DOT,color:0x0b3556,transparent:true,opacity:0.16,depthWrite:false}));
+    sp.scale.set(rand(340,640),rand(340,640),1); sp.position.set(rand(-140,140),rand(-100,100),rand(zN,zF));
+    grp.add(sp);
+  }
+  // surface canopy + caustic light high above (what you descend from)
+  const surf=new THREE.Mesh(new THREE.PlaneGeometry(1200,1200),
+    new THREE.MeshBasicMaterial({map:causticTex(),transparent:true,blending:THREE.AdditiveBlending,
+      depthWrite:false,side:THREE.DoubleSide,opacity:0.4,color:0xbfe6ff}));
+  surf.rotation.x=-Math.PI*0.46; surf.position.set(0,180,zN-230); grp.add(surf); S.oceanSurf=surf;
+  // god-ray shafts
+  S.rays=[];
+  for(let k=0;k<16;k++){
+    const c=document.createElement('canvas'); c.width=16; c.height=256; const g=c.getContext('2d');
+    const gr=g.createLinearGradient(0,0,0,256); gr.addColorStop(0,'rgba(190,230,255,0.45)'); gr.addColorStop(1,'rgba(190,230,255,0)');
+    g.fillStyle=gr; g.fillRect(0,0,16,256);
+    const m=new THREE.MeshBasicMaterial({map:new THREE.CanvasTexture(c),transparent:true,blending:THREE.AdditiveBlending,depthWrite:false,side:THREE.DoubleSide});
+    const pl=new THREE.Mesh(new THREE.PlaneGeometry(rand(24,46), rand(340,540)), m);
+    pl.position.set(rand(-180,180), 70, rand(zN, zF)); pl.rotation.z=rand(-0.16,0.16);
+    grp.add(pl); S.rays.push(pl);
+  }
+  // marine snow + bubbles (pure water — no creatures)
+  S.snow=makePoints(2, 820, ()=>[rand(0.7,0.9),rand(0.85,0.95),1],[2,7],190,THREE.AdditiveBlending);
+  S.bubbles=makePoints(2, 240, ()=>[rand(0.7,0.9),rand(0.9,0.97),1],[2,9],190,THREE.AdditiveBlending);
+
+  S.ocean=grp; GROUPS[i].add(grp);
+}
+function proceduralJelly(){
+  const g=new THREE.Group();
+  const dome=new THREE.Mesh(new THREE.SphereGeometry(20,24,16,0,TAU,0,Math.PI*0.6),
+    new THREE.MeshBasicMaterial({color:0xffd9c0,transparent:true,opacity:0.45,side:THREE.DoubleSide}));
+  dome.scale.y=0.8; g.add(dome);
+  const glow=new THREE.Sprite(new THREE.SpriteMaterial({map:DOT,color:0xffc59a,transparent:true,opacity:0.5,blending:THREE.AdditiveBlending,depthWrite:false}));
+  glow.scale.set(70,70,1); g.add(glow);
+  const tg=new THREE.Group();
+  for(let i=0;i<14;i++){
+    const pts=[]; const a=i/14*TAU; const r0=12;
+    for(let j=0;j<8;j++){ pts.push(new THREE.Vector3(Math.cos(a)*r0+Math.sin(j*0.9)*3, -j*5, Math.sin(a)*r0)); }
+    const geo=new THREE.BufferGeometry().setFromPoints(pts);
+    tg.add(new THREE.Line(geo,new THREE.LineBasicMaterial({color:0xfff0e0,transparent:true,opacity:0.5})));
+  }
+  g.add(tg); g.userData.tentacles=tg; return g;
+}
+function proceduralFish(){
+  const g=new THREE.Group();
+  const body=new THREE.Mesh(new THREE.SphereGeometry(12,18,14),
+    new THREE.MeshBasicMaterial({color:0xbcd4ff,transparent:true,opacity:0.8}));
+  body.scale.set(1.6,1,0.7); g.add(body);
+  for(let i=0;i<5;i++){
+    const fin=new THREE.Mesh(new THREE.PlaneGeometry(rand(20,34),rand(14,22)),
+      new THREE.MeshBasicMaterial({color:0xeaf2ff,transparent:true,opacity:0.4,side:THREE.DoubleSide}));
+    fin.position.set(rand(-18,-6), rand(-8,8), rand(-4,4)); fin.rotation.set(rand(0,1),rand(0,3),rand(0,1));
+    g.add(fin);
+  }
+  const glow=new THREE.Sprite(new THREE.SpriteMaterial({map:DOT,color:0x9ec7ff,transparent:true,opacity:0.4,blending:THREE.AdditiveBlending,depthWrite:false}));
+  glow.scale.set(60,60,1); g.add(glow);
+  return g;
+}
+
+/* ---- 3. FREQUENCY : cosmic, neon letters as stars, a planet, Hz ---- */
+function buildFrequency(){
+  const zN=bandN(3), zF=bandF(3); const grp=new THREE.Group();
+  // faint stars
+  S.stars=makePoints(3, 500, ()=>{ const c=[[1,1,1],[0.8,0.85,1],[1,0.9,0.95]][Math.floor(Math.random()*3)]; return c; },[1.5,5],180,THREE.AdditiveBlending);
+  // DENSE glowing multilingual letters (the reference look)
+  const toks=['Hz','∿','波','音','聲','432','440','글','말','ㅎ','あ','文','ね','風','道','A','f','x','~','77','빛','소리','న','カ'];
+  const cols=['#ff52d6','#52f6ff','#b58cff','#7dffb0','#ffd152','#ff8a5c','#9cff6b','#ffffff'];
+  S.letters=[];
+  for(let k=0;k<180;k++){
+    const sp=textSprite(toks[k%toks.length], cols[k%cols.length], 58, true);
+    sp.position.set(rand(-155,155),rand(-115,115),rand(zN-10,zF+10));
+    sp.userData={drift:rand(-4,4),bob:rand(0,TAU)};
+    grp.add(sp); S.letters.push(sp);
+  }
+  // horizontal Hz wave-lines sweeping across
+  S.waves=[];
+  for(let w=0;w<5;w++){
+    const pts=[]; for(let x=-170;x<=170;x+=5) pts.push(new THREE.Vector3(x,0,0));
+    const line=new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts),
+      new THREE.LineBasicMaterial({color:cols[w%cols.length],transparent:true,opacity:0.55}));
+    line.position.set(0,(w-2)*5, lerp(zN,zF,0.5)+rand(-70,70));
+    line.userData={amp:rand(8,22),freq:rand(0.02,0.05),ph:rand(0,TAU),spd:rand(0.6,1.4)};
+    grp.add(line); S.waves.push(line);
+  }
+  // SIMPLE white wireframe ringed planet (Saturn) — monochrome, elegant
+  const sat=new THREE.Group();
+  for(let k=0;k<48;k++){
+    const r=lerp(58,122,k/47)+rand(-2,2); const pts=[];
+    for(let a=0;a<=72;a++){ const ang=a/72*TAU; pts.push(new THREE.Vector3(Math.cos(ang)*r,0,Math.sin(ang)*r)); }
+    sat.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts),
+      new THREE.LineBasicMaterial({color:0xffffff,transparent:true,opacity:rand(0.12,0.5)})));
+  }
+  sat.add(new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.SphereGeometry(48,20,14)),
+    new THREE.LineBasicMaterial({color:0xffffff,transparent:true,opacity:0.22})));
+  sat.rotation.set(0.5,0,0.18); sat.position.set(rand(-25,25), rand(-10,18), lerp(zN,zF,0.62));
+  grp.add(sat); S.saturn=sat;
+  S.frequency=grp; GROUPS[3].add(grp);
+}
+
+/* ---- 4. GEOMETRY : the camera-shape tool — a field of geometric primitives
+   (clustered flat shapes like your sketch + dense 'cosmos' mosaic walls) ---- */
+function buildGeometry(){
+  const i=4; const zN=bandN(i), zF=bandF(i); const grp=new THREE.Group();
+  // dense mosaic walls receding into the distance (the mp4 grid feel, seen from far)
+  S.geoMosaic=[];
+  for(let k=0;k<6;k++){
+    const m=new THREE.MeshBasicMaterial({map:mosaicTex(),transparent:true,opacity:0.85,depthWrite:false,side:THREE.DoubleSide});
+    const pl=new THREE.Mesh(new THREE.PlaneGeometry(700,700),m);
+    pl.position.set(rand(-30,30),rand(-20,20), lerp(zN-40, zF+10, k/5));
+    pl.userData={spin:rand(-0.025,0.025)};
+    grp.add(pl); S.geoMosaic.push(pl);
+  }
+  // many SMALL clustered primitives spread through the whole long band → depth, not 'in your face'
+  S.geoSprites=[];
+  for(let k=0;k<320;k++){
+    const sp=new THREE.Sprite(new THREE.SpriteMaterial({map:shapeTex(GEO_TYPES[k%GEO_TYPES.length]),
+      transparent:true,depthWrite:false,opacity:rand(0.45,0.92)}));
+    const sc=rand(2.5,15); sp.scale.set(sc,sc,1);                 // much smaller than before
+    const cluster=[[-55,22],[45,-12],[0,58],[-22,-52],[72,32],[20,5]][k%6];
+    sp.position.set(cluster[0]+rand(-40,40), cluster[1]+rand(-40,40), lerp(zN-10, zF+10, Math.random()));
+    sp.userData={rot:rand(-0.5,0.5),bob:rand(0,TAU),baseScale:sc,seed:rand(0,TAU)};
+    grp.add(sp); S.geoSprites.push(sp);
+  }
+  S.geometry=grp; GROUPS[i].add(grp);
+}
+
+/* ---- 5. TYPOGRAPHY : B&W Swiss / Bauhaus composition sheets, page over page ---- */
+function typeCompoTex(k){
+  return canvasTex((g,s)=>{
+    g.fillStyle='#f4f1ea'; g.fillRect(0,0,s,s);
+    g.fillStyle='#0c0c0e';
+    const style=k%5;
+    if(style===0){ // giant letterform / number
+      const ch='ABRMGE3572&?'[Math.floor(Math.random()*12)];
+      g.font=`900 ${s*0.74}px Inter, Helvetica, sans-serif`; g.textAlign='center'; g.textBaseline='middle';
+      g.fillText(ch, s/2, s*0.54);
+    } else if(style===1){ // vertical bar stack (varying heights)
+      const n=8; for(let i=0;i<n;i++){ const h=rand(s*0.2,s*0.85); g.fillRect(i*s/n+s/n*0.16, s-h, s/n*0.68, h); }
+    } else if(style===2){ // dense bar field
+      for(let x=0;x<s;x+=s/42){ let y=0; while(y<s){ const h=rand(s*0.02,s*0.12); if(Math.random()<0.6) g.fillRect(x,y,s/42*0.8,h); y+=h+rand(2,s*0.03); } }
+    } else if(style===3){ // alphabet / numeral grid
+      g.font=`700 ${s*0.1}px Inter, monospace`; g.textBaseline='top';
+      const A='ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789??!'; let idx=Math.floor(rand(0,9));
+      for(let r=0;r<6;r++) for(let c=0;c<6;c++){ g.fillText(A[idx%A.length], s*0.11+c*s*0.14, s*0.12+r*s*0.14); idx++; }
+    } else { // geometric division blocks
+      for(let i=0;i<6;i++){ g.fillStyle=Math.random()<0.5?'#0c0c0e':'#9a9a9a'; g.fillRect(rand(0,s*0.55),rand(0,s*0.55),rand(s*0.18,s*0.5),rand(s*0.18,s*0.5)); }
+    }
+  },512,false);
+}
+function buildTypography(){
+  // many SMALLER sheets, widely scattered → seen from afar, page over page (macro, not one-letter-in-your-face)
+  S.type=gates(5, 36, k=>typeCompoTex(k), {size:118, jitterXY:135, opacity:0.97});
+}
+
+/* ---- 6. ISLAMIC : entering the mosque — receding arches toward the gold light ---- */
+function archTex(){
+  return canvasTex((g,s)=>{
+    g.fillStyle='#e8e1d0'; g.fillRect(0,0,s,s);                       // marble frame
+    // faint arabesque 8-point-star tessellation across the marble (Islamic ornament)
+    g.strokeStyle='rgba(150,120,70,0.30)'; g.lineWidth=1.4;
+    const cell=s/7;
+    for(let gy=0; gy<=7; gy++) for(let gx=0; gx<=7; gx++){
+      const cx2=gx*cell, cy2=gy*cell, r=cell*0.46;
+      g.beginPath();
+      for(let p=0;p<16;p++){ const ang=p/16*TAU, rr=(p%2)?r:r*0.42; const x=cx2+Math.cos(ang)*rr, y=cy2+Math.sin(ang)*rr; p?g.lineTo(x,y):g.moveTo(x,y); }
+      g.closePath(); g.stroke();
+      g.beginPath(); g.arc(cx2,cy2,r*0.22,0,TAU); g.stroke();
+    }
+    // ornate rosette over the keystone
+    g.strokeStyle='rgba(150,120,70,0.55)'; g.lineWidth=2;
+    for(let rr=6; rr<s*0.17; rr+=7){ g.beginPath(); g.arc(s/2, s*0.1, rr,0,TAU); g.stroke(); }
+    for(let p=0;p<16;p++){ const a=p/16*TAU; g.beginPath(); g.moveTo(s/2,s*0.1); g.lineTo(s/2+Math.cos(a)*s*0.16, s*0.1+Math.sin(a)*s*0.16); g.stroke(); }
+    // green tile base with a small repeating motif
+    g.fillStyle='#2e6b58'; g.fillRect(0, s*0.86, s, s*0.14);
+    g.strokeStyle='rgba(222,212,182,0.4)'; g.lineWidth=2;
+    for(let x=s*0.03; x<s; x+=s*0.06){ g.beginPath(); g.arc(x, s*0.93, s*0.022,0,TAU); g.stroke(); }
+    // cut a rounded horseshoe arch opening
+    g.globalCompositeOperation='destination-out';
+    const cx=s/2, apex=s*0.14, bw=s*0.24, spring=s*0.5, bottom=s*0.92;
+    g.beginPath(); g.moveTo(cx-bw, bottom); g.lineTo(cx-bw, spring);
+    g.bezierCurveTo(cx-bw, apex+(spring-apex)*0.06, cx-bw*0.42, apex, cx, apex);
+    g.bezierCurveTo(cx+bw*0.42, apex, cx+bw, apex+(spring-apex)*0.06, cx+bw, spring);
+    g.lineTo(cx+bw, bottom); g.closePath(); g.fill();
+    g.globalCompositeOperation='source-over';
+  },512,true);
+}
+function buildIslamic(){
+  const i=6, zN=bandN(i), zF=bandF(i); const grp=new THREE.Group();
+  const tex=archTex(); S.arches=[];
+  const N=20;
+  for(let k=0;k<N;k++){
+    const pl=new THREE.Mesh(new THREE.PlaneGeometry(300,300),
+      new THREE.MeshBasicMaterial({map:tex,transparent:true,depthWrite:false,side:THREE.DoubleSide,opacity:0.98,fog:true}));
+    pl.position.set(0,0, lerp(zN, zF, k/(N-1)));
+    grp.add(pl); S.arches.push(pl);
+  }
+  // bright gold light at the end of the corridor → the gold finish
+  S.islamGold=new THREE.Sprite(new THREE.SpriteMaterial({map:DOT,color:0xffd27a,transparent:true,opacity:0.9,blending:THREE.AdditiveBlending,depthWrite:false}));
+  S.islamGold.scale.set(280,280,1); S.islamGold.position.set(0,0,zF-15); grp.add(S.islamGold);
+  S.islamic=grp; GROUPS[6].add(grp);
+}
+
+/* =====================================================================
+   PER-FRAME UPDATE
+   ===================================================================== */
+function buildRail(){
+  const r=$('#rail');
+  for(let i=0;i<NS;i++){ const d=document.createElement('div'); d.className='seg'; r.appendChild(d); }
+}
+let curScene=-1;
+function setCaption(i){
+  if(i===curScene) return; curScene=i;
+  const s=SCENES[i]; $('#capIdx').textContent=s.idx; $('#capTtl').textContent=s.ttl; $('#capSub').textContent=s.sub;
+  const segs=$('#rail').children;
+  for(let k=0;k<segs.length;k++){ segs[k].classList.toggle('on',k===i); segs[k].classList.toggle('done',k<i); }
+  setSceneAudio(i);
+}
+
+function frame(){
+  requestAnimationFrame(frame);
+  const dt=Math.min(clock.getDelta(),0.05), t=clock.elapsedTime;
+
+  // smooth scroll → progress, track velocity
+  const prev=progress;
+  progress += (target-progress)*Math.min(1, dt*4.5);
+  scrollVel = (progress-prev)/Math.max(dt,1e-3);
+
+  // scene index + local t from weighted boundaries
+  const wz=progress*TOTAL; let i=0; while(i<NS-1 && wz>=BOUND[i+1]) i++;
+  const lt=clamp((wz-BOUND[i])/LEN[i],0,1);
+  setCaption(i);
+
+  // isolate scenes — only the active project is visible (tiny crossfade at edges)
+  for(let k=0;k<NS;k++){
+    GROUPS[k].visible = (k===i) || (k===i+1 && lt>0.9) || (k===i-1 && lt<0.08);
+  }
+
+  // camera fly forward + parallax + roll
+  const camZ=-progress*TOTAL;
+  camera.position.set(mx*10, -my*7 + Math.sin(t*0.4)*1.5, camZ);
+  let roll=Math.sin(t*0.25)*0.02;
+  if(i===0) roll += smooth(0.05,0.9,lt)*(1-smooth(0.85,1,lt))*Math.sin(t*1.2)*0.5 + lt*TAU*0.6; // war spin
+  camera.up.set(Math.sin(roll),Math.cos(roll),0);
+  camera.lookAt(mx*10, -my*7, camZ-12);
+
+  // background + fog colour blend across scene boundary
+  const sc=SCENES[i]; const bg=new THREE.Color(sc.a).lerp(new THREE.Color(sc.b), smooth(0,1,lt));
+  scene.background.copy(bg); fog.color.copy(bg);
+  // ocean deepens fog
+  if(i===2){ fog.near=lerp(50,16,lt); fog.far=lerp(340,210,lt); } else { fog.near=20; fog.far=240; }
+
+  // washes
+  let washA=0, washC='#ff0000';
+  if(i===0 && lt>0.62){ washA=smooth(0.62,0.96,lt)*0.7; washC='#ff1a1a'; }
+  if(i===1 && lt>0.5){ washA=smooth(0.5,0.98,lt)*0.85; washC='#ffffff'; }
+  $('#wash').style.background=washC; $('#wash').style.opacity=washA.toFixed(3);
+  $('#oceanTint').style.opacity = (i===2 ? (0.12+smooth(0,1,lt)*0.5).toFixed(3) : '0');
+
+  updateUniforms(t);
+  updateScenes(t,dt,i,lt);
+
+  renderer.render(scene,camera);
+
+  // dream ending: gallery → moonlit night → 一場春夢
+  drawEnding(progress, t);
+  $('#caption').style.opacity = progress>0.86 ? '0':'1';
+
+  // ambient audio follows scroll energy
+  if(audioReady) ambientFollow(i,lt);
+}
+
+function updateUniforms(t){
+  [S.warDots,S.snow,S.bubbles,S.stars].forEach(p=>{ if(p) p.material.uniforms.uTime.value=t; });
+}
+
+function updateScenes(t,dt,i,lt){
+  // war blood pulse stronger mid-scene
+  if(S.warDots) S.warDots.material.uniforms.uOpacity.value = (i<=0?1:smooth(1.3,0.0,Math.abs(0-i)));
+  // light: bars sway; central white bloom grows toward the end of the scene
+  if(S.lightLines) S.lightLines.forEach(b=>{ b.position.x=b.userData.x0+Math.sin(t*0.6+b.userData.seed)*b.userData.amp; });
+  if(S.lightPts) S.lightPts.forEach(p=>{ p.position.y+=Math.sin(t*0.4+p.userData.bob)*0.04; });
+  if(S.lightBloom){ const e=(i===1)?smooth(0.55,1,lt):0; S.lightBloom.material.opacity=e*0.95;
+    const s=300+e*260; S.lightBloom.scale.set(s,s,1); }
+
+  // ocean: pure water — drifting snow, rising bubbles, surface light
+  if(S.snow){ const a=S.snow.geometry.attributes.position; for(let k=1;k<a.count*3;k+=3){ a.array[k]-=dt*6; if(a.array[k]<-170) a.array[k]+=340; } a.needsUpdate=true; }
+  if(S.bubbles){ const a=S.bubbles.geometry.attributes.position; for(let k=1;k<a.count*3;k+=3){ a.array[k]+=dt*11; if(a.array[k]>170) a.array[k]-=340; } a.needsUpdate=true; }
+  if(S.oceanSurf) S.oceanSurf.material.opacity=0.30+Math.sin(t*0.5)*0.08;
+  if(S.rays) S.rays.forEach((r,k)=>{ r.material.opacity=0.22+Math.sin(t*0.7+k)*0.14; });
+
+  // frequency: letters drift, Hz waves ripple, white Saturn turns slowly
+  if(S.letters){ S.letters.forEach(s=>{ s.position.x+=Math.sin(t*0.2+s.userData.bob)*0.04*s.userData.drift*0.1;
+    s.position.y+=Math.cos(t*0.18+s.userData.bob)*0.05; s.material.rotation=Math.sin(t*0.1+s.userData.bob)*0.1; }); }
+  if(S.waves){ S.waves.forEach(line=>{ const u=line.userData, pos=line.geometry.attributes.position;
+    for(let n=0;n<pos.count;n++){ pos.setY(n, Math.sin(pos.getX(n)*u.freq + t*u.spd + u.ph)*u.amp); } pos.needsUpdate=true; }); }
+  if(S.saturn) S.saturn.rotation.y+=dt*0.12;
+
+  // geometry: shapes rotate, pulse, drift; mosaic walls turn slowly
+  if(S.geoSprites) S.geoSprites.forEach(sp=>{ const u=sp.userData;
+    sp.material.rotation += dt*u.rot;
+    const pulse=1+Math.sin(t*1.3+u.seed)*0.13;
+    sp.scale.set(u.baseScale*pulse,u.baseScale*pulse,1);
+    sp.position.x+=Math.sin(t*0.3+u.bob)*0.03; sp.position.y+=Math.cos(t*0.25+u.bob)*0.025; });
+  if(S.geoMosaic) S.geoMosaic.forEach(p=>{ p.rotation.z+=dt*p.userData.spin; p.material.opacity=0.7+Math.sin(t*0.5+p.position.z)*0.2; });
+  // typography sheets: a touch of life
+  if(S.type) S.type.children.forEach(p=>{ p.rotation.z+=dt*0.012*(p.userData.spin||0); });
+  // islamic: the gold light at the corridor's end breathes (no spin — it's a corridor)
+  if(S.islamGold) S.islamGold.material.opacity=0.7+Math.sin(t*0.8)*0.25;
+}
+
+/* =====================================================================
+   SYNTHESIZED AUDIO  (auto-on after first gesture; copyright-safe)
+   ===================================================================== */
+let AC=null, master=null, reverb=null, drone=[], droneFilter=null, hzOsc=null, hzGain=null,
+    oceanGain=null, audioReady=false, muted=false, started=false;
+
+function makeReverb(ctx,sec=3,dec=2.4){ const len=ctx.sampleRate*sec, b=ctx.createBuffer(2,len,ctx.sampleRate);
+  for(let ch=0;ch<2;ch++){const d=b.getChannelData(ch); for(let i=0;i<len;i++) d[i]=(Math.random()*2-1)*Math.pow(1-i/len,dec);} const c=ctx.createConvolver(); c.buffer=b; return c; }
+
+function initAudio(){
+  if(AC) return; const Ctx=window.AudioContext||window.webkitAudioContext; if(!Ctx) return;
+  AC=new Ctx(); master=AC.createGain(); master.gain.value=0;
+  const comp=AC.createDynamicsCompressor(); master.connect(comp); comp.connect(AC.destination);
+  reverb=makeReverb(AC); const rg=AC.createGain(); rg.gain.value=0.5; reverb.connect(rg); rg.connect(master);
+
+  droneFilter=AC.createBiquadFilter(); droneFilter.type='lowpass'; droneFilter.frequency.value=600;
+  const dg=AC.createGain(); dg.gain.value=0.16; droneFilter.connect(dg); dg.connect(master); dg.connect(reverb);
+  [0,7,12].forEach((semi,i)=>{ const o=AC.createOscillator(); o.type=i?'sine':'triangle';
+    o.frequency.value=110*Math.pow(2,semi/12); o.detune.value=(i-1)*5;
+    const g=AC.createGain(); g.gain.value=0.4; o.connect(g); g.connect(droneFilter); o.start(); drone.push(o); });
+
+  // Hz tone (scene 4) — silent until that scene
+  hzOsc=AC.createOscillator(); hzOsc.type='sine'; hzOsc.frequency.value=220;
+  hzGain=AC.createGain(); hzGain.gain.value=0; hzOsc.connect(hzGain); hzGain.connect(master); hzGain.connect(reverb); hzOsc.start();
+
+  // ocean noise (scene 3) — silent until that scene
+  const nlen=AC.sampleRate*2, nb=AC.createBuffer(1,nlen,AC.sampleRate), nd=nb.getChannelData(0);
+  for(let i=0;i<nlen;i++) nd[i]=Math.random()*2-1;
+  const noise=AC.createBufferSource(); noise.buffer=nb; noise.loop=true;
+  const nf=AC.createBiquadFilter(); nf.type='lowpass'; nf.frequency.value=500;
+  oceanGain=AC.createGain(); oceanGain.gain.value=0; noise.connect(nf); nf.connect(oceanGain); oceanGain.connect(master); noise.start();
+
+  audioReady=true; master.gain.setTargetAtTime(muted?0:0.85, AC.currentTime, 1.2);
+  updateSoundLabel();
+}
+function firstGesture(){ $('#intro').classList.add('gone'); if(!started){ started=true; initAudio(); } else if(AC&&AC.state==='suspended') AC.resume(); }
+
+const MOODS=[ // base root freq + filter per scene
+  {root:0,filt:300}, {root:3,filt:700}, {root:-5,filt:500}, {root:2,filt:900},
+  {root:7,filt:1100}, {root:0,filt:800}, {root:5,filt:700}, {root:-2,filt:500}, {root:4,filt:1300} ];
+function setSceneAudio(i){
+  if(!audioReady) return;
+  const m=MOODS[i]; const root=110*Math.pow(2,m.root/12);
+  [0,7,12].forEach((semi,k)=> drone[k].frequency.setTargetAtTime(root*Math.pow(2,semi/12), AC.currentTime, 1.0));
+  droneFilter.frequency.setTargetAtTime(m.filt, AC.currentTime, 1.2);
+  if(i===0) gunshot(0.4);
+  if(i===1) shimmer();      // light: glassy rising tones
+  if(i===2) splash();       // ocean: a plunge into water
+}
+function ambientFollow(i,lt){
+  // ocean & hz beds fade in on their scenes
+  oceanGain.gain.setTargetAtTime(i===2?0.10:0, AC.currentTime,0.6);
+  hzGain.gain.setTargetAtTime(i===3?0.06:0, AC.currentTime,0.6);
+  if(i===3){ hzOsc.frequency.setTargetAtTime(160+lt*360, AC.currentTime,0.4); } // shifting Hz
+  // occasional gunshots while moving through war
+  if(i===0 && Math.random()<0.01*Math.min(Math.abs(scrollVel)*60,1)) gunshot(0.25);
+}
+function gunshot(vol){
+  if(!audioReady||muted) return; const t=AC.currentTime;
+  const nlen=AC.sampleRate*0.3, nb=AC.createBuffer(1,nlen,AC.sampleRate), nd=nb.getChannelData(0);
+  for(let i=0;i<nlen;i++) nd[i]=(Math.random()*2-1)*Math.pow(1-i/nlen,3);
+  const src=AC.createBufferSource(); src.buffer=nb;
+  const f=AC.createBiquadFilter(); f.type='lowpass'; f.frequency.setValueAtTime(1800,t); f.frequency.exponentialRampToValueAtTime(120,t+0.18);
+  const g=AC.createGain(); g.gain.setValueAtTime(vol,t); g.gain.exponentialRampToValueAtTime(0.001,t+0.28);
+  src.connect(f); f.connect(g); g.connect(master); g.connect(reverb); src.start(t); src.stop(t+0.3);
+}
+function splash(){ // a watery plunge — bandpass noise sweep up
+  if(!audioReady||muted) return; const t=AC.currentTime;
+  const nlen=AC.sampleRate*0.6, nb=AC.createBuffer(1,nlen,AC.sampleRate), nd=nb.getChannelData(0);
+  for(let i=0;i<nlen;i++) nd[i]=(Math.random()*2-1)*Math.pow(1-i/nlen,1.4);
+  const src=AC.createBufferSource(); src.buffer=nb;
+  const f=AC.createBiquadFilter(); f.type='bandpass'; f.Q.value=0.7;
+  f.frequency.setValueAtTime(350,t); f.frequency.exponentialRampToValueAtTime(2400,t+0.28);
+  const g=AC.createGain(); g.gain.setValueAtTime(0,t); g.gain.linearRampToValueAtTime(0.5,t+0.03); g.gain.exponentialRampToValueAtTime(0.001,t+0.6);
+  src.connect(f); f.connect(g); g.connect(master); g.connect(reverb); src.start(t); src.stop(t+0.62);
+}
+function shimmer(){ // glassy rising arpeggio for the light scene
+  if(!audioReady||muted) return; const t=AC.currentTime, base=523;
+  [0,4,7,12].forEach((s,k)=>{ const o=AC.createOscillator(); o.type='sine'; o.frequency.value=base*Math.pow(2,s/12);
+    const g=AC.createGain(); const st=t+k*0.09; g.gain.setValueAtTime(0,st); g.gain.linearRampToValueAtTime(0.05,st+0.02); g.gain.exponentialRampToValueAtTime(0.001,st+1.4);
+    o.connect(g); g.connect(master); g.connect(reverb); o.start(st); o.stop(st+1.5); });
+}
+function updateSoundLabel(){ const b=$('#btnSound'); b.classList.toggle('muted',muted||!audioReady); b.textContent='♪ sound '+((audioReady&&!muted)?'on':'off'); }
+function toggleMute(){ if(!audioReady){ initAudio(); return; } muted=!muted; master.gain.setTargetAtTime(muted?0:0.85,AC.currentTime,0.3); updateSoundLabel(); }
+
+/* =====================================================================
+   ENDING — a calm gold screen closing on 一場春夢
+   ===================================================================== */
+function drawEnding(p,t){
+  const el=$('#endCanvas');
+  if(p<0.9){ if(el.style.opacity!=='0'){ el.style.opacity='0'; $('#endText').style.opacity='0'; } return; }
+  el.style.opacity='1';
+  const W=el.width, H=el.height, g=endCtx; g.clearRect(0,0,W,H);
+  g.globalAlpha=smooth(0.9,0.97,p);
+  const grd=g.createRadialGradient(W*0.5,H*0.42,0, W*0.5,H*0.5, Math.max(W,H)*0.72);
+  grd.addColorStop(0,'#f3d693'); grd.addColorStop(0.55,'#d9b56a'); grd.addColorStop(1,'#b1893a');
+  g.fillStyle=grd; g.fillRect(0,0,W,H);
+  // faint slow shimmer
+  g.globalAlpha=smooth(0.9,0.97,p)*0.12;
+  g.fillStyle='#fff3cf';
+  g.beginPath(); g.ellipse(W*0.5, H*0.42, W*(0.28+0.02*Math.sin(t*0.6)), H*0.3, 0,0,TAU); g.fill();
+  g.globalAlpha=1;
+  $('#endText').style.opacity = String(smooth(0.95,0.997,p));
+}
+
+/* mouse parallax */
+addEventListener('mousemove',e=>{ mx=(e.clientX/innerWidth-0.5)*2; my=(e.clientY/innerHeight-0.5)*2; });
+
+/* =====================================================================
+   BOOT
+   ===================================================================== */
+function boot(){
+  if(typeof THREE==='undefined'){ $('#loader').textContent='Failed to load 3D library (need internet).'; return; }
+  init();
+  setCaption(0);
+  frame();
+  $('#loader').classList.add('gone');
+}
+boot();
+</script>
+</body>
+</html>
